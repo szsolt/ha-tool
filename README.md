@@ -305,6 +305,7 @@ ha-tool categories <scope>  # category registry (default scope: automation)
 ### History and logs
 
 ```bash
+ha-tool on --area office                  # what is on, and since when
 ha-tool history sensor.outdoor_temperature --since 6h
 ha-tool logbook --since 30m -e light.kitchen
 ha-tool error-log -n 50
