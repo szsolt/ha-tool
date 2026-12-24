@@ -5,7 +5,6 @@ import json
 import os
 import sys
 from dataclasses import dataclass
-from datetime import UTC
 from enum import Enum
 from pathlib import Path
 from typing import Annotated, Any
@@ -743,9 +742,14 @@ def history(
     minimal: Annotated[
         bool, typer.Option("--minimal", help="Strip attributes for smaller payload")
     ] = False,
+    no_restarts: Annotated[
+        bool,
+        typer.Option("--no-restarts", help="Hide short dropouts, such as a Home Assistant restart"),
+    ] = False,
 ) -> None:
     """Show state history of an entity over a time window."""
     from ha_tool.models import HistoryPoint
+    from ha_tool.timeline import Change, local_time, skip_restarts
     from ha_tool.timeparse import parse_time
 
     try:
@@ -766,7 +770,6 @@ def history(
     )
 
     series = (raw or {}).get(entity_id, [])
-    from datetime import datetime
 
     def _expand(p: dict) -> dict:
         lu = p.get("lu") or p.get("last_updated")
@@ -777,20 +780,20 @@ def history(
         if "a" in p or "attributes" in p:
             out["attributes"] = p.get("a") if "a" in p else p.get("attributes")
         if lu is not None:
-            out["last_updated"] = (
-                datetime.fromtimestamp(lu, tz=UTC).isoformat()
-                if isinstance(lu, (int, float))
-                else lu
-            )
+            out["last_updated"] = local_time(lu).isoformat()
         if lc is not None:
-            out["last_changed"] = (
-                datetime.fromtimestamp(lc, tz=UTC).isoformat()
-                if isinstance(lc, (int, float))
-                else lc
-            )
+            out["last_changed"] = local_time(lc).isoformat()
         return out
 
     points = [HistoryPoint.model_validate(_expand(p)) for p in series]
+    if no_restarts:
+        kept = skip_restarts(
+            Change(local_time(p.last_changed or p.last_updated or 0), p.state or "") for p in points
+        )
+        points = [
+            HistoryPoint(entity_id=entity_id, state=c.state, last_changed=c.at.isoformat())
+            for c in kept
+        ]
 
     if state.output == OutputFormat.json:
         output_json([p.model_dump(exclude_none=True) for p in points])
@@ -825,6 +828,7 @@ def logbook(
 ) -> None:
     """Show human-readable activity log."""
     from ha_tool.models import LogbookEntry
+    from ha_tool.timeline import local_time
     from ha_tool.timeparse import parse_time
 
     try:
@@ -849,7 +853,7 @@ def logbook(
     else:
         rows = [
             {
-                "when": str(e.when or ""),
+                "when": local_time(e.when).isoformat(timespec="seconds") if e.when else "",
                 "name": e.name or "",
                 "message": e.message or "",
                 "entity_id": e.entity_id or "",

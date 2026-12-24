@@ -26,7 +26,7 @@ def parse_time(value: str, *, now: datetime | None = None) -> datetime:
     Accepts:
       - Relative: "1h", "30m", "5d", "2w" (subtracted from now)
       - Keywords: "now", "today", "yesterday"
-      - ISO 8601 absolute (e.g. "2026-04-30T12:00:00Z")
+      - ISO 8601 absolute (e.g. "2026-04-30T12:00:00Z"); without a zone it is local time
     """
     if not isinstance(value, str) or not value.strip():
         raise ValueError("Empty time value")
@@ -55,6 +55,5 @@ def parse_time(value: str, *, now: datetime | None = None) -> datetime:
         dt = datetime.fromisoformat(value.replace("Z", "+00:00"))
     except ValueError as e:
         raise ValueError(f"Cannot parse time: {value!r}") from e
-    if dt.tzinfo is None:
-        dt = dt.replace(tzinfo=UTC)
+    # astimezone() takes a time without a zone as local.
     return dt.astimezone(UTC)

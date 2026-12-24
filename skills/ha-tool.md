@@ -60,12 +60,12 @@ ha-tool -o json lovelace-refresh [url_path ...]   # Reload YAML-mode dashboards 
 ### History & logs
 
 ```bash
-ha-tool -o json history <entity_id> [--since 1h] [--until now] [--minimal]
+ha-tool -o json history <entity_id> [--since 1h] [--until now] [--minimal] [--no-restarts]
 ha-tool -o json logbook [--since 1h] [--until now] [--entity X]
 ha-tool -o json error-log [-n LINES]
 ```
 
-`--since` / `--until` accept relative (`1h`, `30m`, `5d`, `2w`), keywords (`now`, `today`, `yesterday`), or ISO 8601.
+`--since` / `--until` accept relative (`1h`, `30m`, `5d`, `2w`), keywords (`now`, `today`, `yesterday`), or ISO 8601. Times are local, both given and shown. `--no-restarts` hides short dropouts, such as a Home Assistant restart.
 
 ### Diagnostics
 

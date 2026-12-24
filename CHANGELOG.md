@@ -7,6 +7,17 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- `history --no-restarts` hides short dropouts, such as a Home Assistant
+  restart, so they don't look like the device switching off and on.
+
+### Changed
+
+- `history` and `logbook` show local time with its offset instead of UTC.
+
+- `--since` and `--until` read a time without a zone as local time.
+
 ## [0.4.3] - 2026-10-27
 
 ### Changed
