@@ -1,6 +1,6 @@
 from datetime import datetime, timedelta
 
-from ha_tool.timeline import Change, skip_restarts
+from ha_tool.timeline import Change, on_since, skip_restarts
 from ha_tool.timeparse import parse_time
 
 
@@ -41,3 +41,17 @@ def test_a_time_without_a_zone_is_local():
     parsed = parse_time("2026-12-24T07:30:00")
     assert parsed.utcoffset() == timedelta(0)
     assert parsed.astimezone().replace(tzinfo=None) == datetime(2026, 12, 24, 7, 30)
+
+
+def test_on_since_spans_modes_and_restarts():
+    ac = changes(
+        ("06:00:00", "off"),
+        ("07:00:00", "cool"),
+        ("07:43:00", "unavailable"),
+        ("07:43:30", "off"),
+        ("07:44:00", "cool"),
+        ("09:00:00", "dry"),
+    )
+    assert on_since(ac) == (ac[1].at, True)
+    assert on_since(ac[1:]) == (ac[1].at, False)
+    assert on_since(ac[:1]) is None

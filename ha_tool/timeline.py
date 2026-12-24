@@ -52,3 +52,23 @@ def local_time(value: datetime | float | str) -> datetime:
     if isinstance(value, str):
         value = datetime.fromisoformat(value.replace("Z", "+00:00"))
     return value.astimezone()
+
+
+_OFF = _GONE | {"off", "idle", "standby", "paused", "closed", "docked"}
+
+
+def is_on(state: str) -> bool:
+    """Whether a device in this state is doing something (a thermostat in "cool" is on)."""
+    return state not in _OFF
+
+
+def on_since(changes: Iterable[Change]) -> tuple[datetime, bool] | None:
+    """When a device was last switched on, restarts ignored, or None if it is off.
+
+    The flag is False when it was already on at the first change: then it has been on for longer.
+    """
+    kept = skip_restarts(changes)
+    run = len(kept)
+    while run and is_on(kept[run - 1].state):
+        run -= 1
+    return (kept[run].at, run > 0) if run < len(kept) else None

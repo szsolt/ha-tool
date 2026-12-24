@@ -5,6 +5,7 @@ import json
 import os
 import sys
 from dataclasses import dataclass
+from datetime import datetime
 from enum import Enum
 from pathlib import Path
 from typing import Annotated, Any
@@ -13,6 +14,7 @@ import typer
 
 from ha_tool import __version__
 from ha_tool.client import HAWebSocketClient
+from ha_tool.models import EntitySummary
 from ha_tool.registry import EntityIndex
 
 
@@ -802,6 +804,91 @@ def history(
             {"when": p.last_changed or p.last_updated or "", "state": p.state or ""} for p in points
         ]
         output_table(rows, ["when", "state"])
+
+
+_ON_DOMAINS = ("light", "switch", "fan", "climate", "humidifier", "media_player")
+
+
+async def _on(
+    area: str | None, domain: str | None, start: datetime, verbose: bool = False
+) -> list[tuple[EntitySummary, datetime, bool]]:
+    from ha_tool.timeline import Change, is_on, local_time, on_since
+
+    url, token = get_config()
+    async with HAWebSocketClient(url, token, verbose=verbose) as client:
+        states, entities, devices, areas, services = await client.fetch_all(include_services=False)
+        index = EntityIndex(states, entities, devices, areas, services)
+        settings = {e["entity_id"] for e in entities if e.get("entity_category")}
+        found = {
+            r.entity_id: r
+            for d in ([domain] if domain else _ON_DOMAINS)
+            for r in index.search(domain=d, area=area)
+            if is_on(r.state or "unknown") and r.entity_id not in settings
+        }
+        if not found:
+            return []
+        raw = await client.history_during_period(
+            list(found), start.isoformat(), minimal_response=True, no_attributes=True
+        )
+    rows = []
+    for entity_id, entity in found.items():
+        points = [
+            Change(local_time(p.get("lc", p.get("lu", 0))), p.get("s", ""))
+            for p in raw.get(entity_id, [])
+        ]
+        if since := on_since(points):
+            rows.append((entity, *since))
+    return sorted(rows, key=lambda row: row[1])
+
+
+@app.command(name="on")
+def on(
+    area: Annotated[
+        str | None, typer.Option("--area", "-a", help="Filter by area name (substring match)")
+    ] = None,
+    domain: Annotated[
+        str | None, typer.Option("--domain", "-d", help="Only this domain (default: devices)")
+    ] = None,
+    since: Annotated[
+        str, typer.Option("--since", help="How far back to look for when it was switched on")
+    ] = "24h",
+) -> None:
+    """Show which devices are on now, and since when.
+
+    Home Assistant restarts are ignored, and so are config switches.
+    """
+    from ha_tool.timeparse import parse_time
+
+    try:
+        start = parse_time(since)
+    except ValueError as e:
+        typer.echo(f"Error: {e}", err=True)
+        sys.exit(1)
+
+    found = run_with_error_handling(_on(area, domain, start, verbose=state.verbose))
+    if state.output == OutputFormat.json:
+        output_json(
+            [
+                {
+                    **e.model_dump(exclude_none=True),
+                    ("on_since" if known else "on_since_before"): at.isoformat(timespec="seconds"),
+                }
+                for e, at, known in found
+            ]
+        )
+    else:
+        output_table(
+            [
+                {
+                    "since": ("" if known else "before ") + f"{at:%a %d %b %H:%M}",
+                    "entity_id": e.entity_id,
+                    "state": e.state or "",
+                    "area": e.area or "",
+                }
+                for e, at, known in found
+            ],
+            ["since", "entity_id", "state", "area"],
+        )
 
 
 async def _logbook(

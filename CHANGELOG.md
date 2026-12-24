@@ -9,6 +9,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- `on` shows what is on now and since when, ignoring Home Assistant restarts.
+
 - `history --no-restarts` hides short dropouts, such as a Home Assistant
   restart, so they don't look like the device switching off and on.
 

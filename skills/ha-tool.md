@@ -61,6 +61,7 @@ ha-tool -o json lovelace-refresh [url_path ...]   # Reload YAML-mode dashboards 
 
 ```bash
 ha-tool -o json history <entity_id> [--since 1h] [--until now] [--minimal] [--no-restarts]
+ha-tool -o json on [--area X] [--domain light] [--since 24h]   # what is on, since when
 ha-tool -o json logbook [--since 1h] [--until now] [--entity X]
 ha-tool -o json error-log [-n LINES]
 ```
