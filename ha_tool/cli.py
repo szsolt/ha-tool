@@ -1071,6 +1071,129 @@ def notifications_dismiss(notification_id: str) -> None:
         typer.echo(f"Dismissed notification {notification_id}")
 
 
+todo_app = typer.Typer(
+    help="Show and change to-do lists, such as the shopping list.",
+    no_args_is_help=True,
+)
+app.add_typer(todo_app, name="todo")
+
+TodoList = Annotated[
+    str | None,
+    typer.Option("--list", "-l", help="To-do list entity; optional if there is one"),
+]
+TodoNames = Annotated[list[str], typer.Argument(metavar="ITEM...")]
+
+
+def pick_todo_list(states: list[dict], wanted: str | None) -> str:
+    """The to-do list to use: the one named, else the only one there is."""
+    lists = [s["entity_id"] for s in states if s["entity_id"].startswith("todo.")]
+    if wanted:
+        entity_id = wanted if wanted.startswith("todo.") else f"todo.{wanted}"
+        if entity_id in lists:
+            return entity_id
+        raise RuntimeError(f"No to-do list {entity_id}. Lists: {', '.join(lists)}")
+    if len(lists) == 1:
+        return lists[0]
+    if not lists:
+        raise RuntimeError("Home Assistant has no to-do list.")
+    raise RuntimeError(f"Choose one with --list: {', '.join(lists)}")
+
+
+def match_todo_items(items: list[dict], names: list[str]) -> list[dict]:
+    """The item each name (or uid) means, ignoring case; open ones before done ones."""
+    found = []
+    for name in names:
+        same = [
+            i for i in items if i.get("uid") == name or i["summary"].casefold() == name.casefold()
+        ]
+        if not same:
+            raise RuntimeError(f"Not on the list: {name}")
+        found.append(min(same, key=lambda i: i["status"] != "needs_action"))
+    return found
+
+
+async def _todo_items(wanted: str | None) -> list[dict]:
+    url, token = get_config()
+    async with HAWebSocketClient(url, token, verbose=state.verbose) as client:
+        entity_id = pick_todo_list(await client.get_states(), wanted)
+        return await client.get_todo_items(entity_id)
+
+
+async def _todo_add(wanted: str | None, names: list[str]) -> None:
+    url, token = get_config()
+    async with HAWebSocketClient(url, token, verbose=state.verbose) as client:
+        target = {"entity_id": pick_todo_list(await client.get_states(), wanted)}
+        for name in names:
+            await client.call_service("todo", "add_item", {"item": name}, target)
+
+
+async def _todo_change(wanted: str | None, names: list[str], service: str, data: dict) -> list[str]:
+    url, token = get_config()
+    async with HAWebSocketClient(url, token, verbose=state.verbose) as client:
+        entity_id = pick_todo_list(await client.get_states(), wanted)
+        # All names are looked up first, so a wrong one changes nothing.
+        found = match_todo_items(await client.get_todo_items(entity_id), names)
+        for item in found:
+            await client.call_service(
+                "todo",
+                service,
+                {"item": item.get("uid") or item["summary"], **data},
+                {"entity_id": entity_id},
+            )
+        return [i["summary"] for i in found]
+
+
+def _told(verb: str, names: list[str]) -> None:
+    if state.output == OutputFormat.json:
+        output_json({"success": True, verb: names})
+    else:
+        typer.echo(f"{verb.capitalize()} {', '.join(names)}")
+
+
+@todo_app.command(name="list")
+def todo_list(
+    list_id: TodoList = None,
+    show_all: Annotated[
+        bool, typer.Option("--all", "-a", help="Include items already done")
+    ] = False,
+) -> None:
+    """Show what is still to do."""
+    from ha_tool.models import TodoItem
+
+    raw = run_with_error_handling(_todo_items(list_id))
+    items = [TodoItem.model_validate(i) for i in raw]
+    if not show_all:
+        items = [i for i in items if i.status == "needs_action"]
+    if state.output == OutputFormat.json:
+        output_json([i.model_dump(exclude_none=True) for i in items])
+    else:
+        columns = ["summary", "status"] if show_all else ["summary"]
+        output_table([i.model_dump() for i in items], columns)
+
+
+@todo_app.command(name="add")
+def todo_add(names: TodoNames, list_id: TodoList = None) -> None:
+    """Add items; quote one that has spaces."""
+    run_with_error_handling(_todo_add(list_id, names))
+    _told("added", names)
+
+
+@todo_app.command(name="done")
+def todo_done(names: TodoNames, list_id: TodoList = None) -> None:
+    """Tick items off."""
+    change = _todo_change(list_id, names, "update_item", {"status": "completed"})
+    _told("done", run_with_error_handling(change))
+
+
+@todo_app.command(name="remove")
+def todo_remove(names: TodoNames, list_id: TodoList = None) -> None:
+    """Delete items from the list."""
+    _told(
+        "removed",
+        run_with_error_handling(_todo_change(list_id, names, "remove_item", {})),
+    )
+
+
 async def _watch(
     event_type: str | None,
     entity_id: str | None,

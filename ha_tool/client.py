@@ -555,6 +555,11 @@ class HAWebSocketClient:
     async def get_notifications(self) -> list[dict]:
         return await self.send_command("persistent_notification/get")
 
+    async def get_todo_items(self, entity_id: str) -> list[dict]:
+        """List a to-do list's items, done ones included."""
+        result = await self.send_command("todo/item/list", entity_id=entity_id)
+        return result["items"]
+
     async def list_lovelace_dashboards(self) -> list[dict]:
         """List user-created Lovelace dashboards (lovelace/dashboards/list).
 

@@ -265,6 +265,14 @@ class Notification(BaseModel):
     status: str | None = None
 
 
+class TodoItem(BaseModel):
+    summary: str
+    uid: str | None = None
+    status: str
+    due: str | None = None
+    description: str | None = None
+
+
 class CalendarEvent(BaseModel):
     start: dict | str | None = None
     end: dict | str | None = None

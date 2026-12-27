@@ -7,6 +7,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- `todo` shows, adds, ticks off and removes items on a to-do list, such as the
+  shopping list.
+
 ## [0.5.0] - 2026-12-24
 
 ### Added

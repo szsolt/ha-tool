@@ -320,6 +320,10 @@ ha-tool health           # system health snapshot per integration
 ha-tool repairs          # active repair issues
 ha-tool notifications list
 ha-tool notifications dismiss <notification_id>
+ha-tool todo list [--all] [--list todo.shopping_list]
+ha-tool todo add milk "sour cream"
+ha-tool todo done milk
+ha-tool todo remove "sour cream"
 ```
 
 ### Live event stream and calendar

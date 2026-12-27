@@ -76,6 +76,8 @@ ha-tool -o json repairs [--include-ignored]
 ha-tool -o json stale-report [--stale 24h] [--domain X] [--area X] [--integration X] [--only FLAG]
 ha-tool -o json notifications list
 ha-tool notifications dismiss <notification_id>
+ha-tool -o json todo list [--all]              # shopping list and other to-do lists
+ha-tool todo add|done|remove ITEM...           # by name; --list todo.x if there are several
 ```
 
 - `stale-report` flags entities that are unavailable, unknown, stale (last_updated older than --stale), restored, orphaned, disabled, or hidden. The `stale` flag is advisory (change-only sensors can false-positive).
